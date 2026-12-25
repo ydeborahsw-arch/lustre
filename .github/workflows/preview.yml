@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       focus:
-        description: "tour = the full walk-through; composer = only the avatar-mode input bar; bubbles = a page of sample bubbles; coread = the reading room with a sample book; watch = the co-watch page on a public video with simulated progress; pocket = sample pocket-money cards, the transfer panel and the ledger page; moments = the moments page with sample posts (no server); radio = the radio list and player with sample shows (no server, no sound); sys = the settings sheet with sample Local mirror progress (chat shows no messages); sleep = one Vitals card with sample sleep data covering the window (no server)"
+        description: "tour = the full walk-through; composer = only the avatar-mode input bar; bubbles = a page of sample bubbles; coread = the reading room with a sample book; watch = the co-watch page on a public video with simulated progress; pocket = sample pocket-money cards, the transfer panel and the ledger page; moments = the moments page with sample posts (no server); radio = the radio list and player with sample shows (no server, no sound); sys = the settings sheet with sample Local mirror progress (chat shows no messages); sleep = one Vitals card with sample sleep data covering the window (no server); sdk = the new-route front end with sample data (usage line, route picker, compact picker, drawer days, header toast)"
         type: choice
-        options: [tour, composer, bubbles, coread, watch, pocket, moments, radio, sys, sleep, probe]
+        options: [tour, composer, bubbles, coread, watch, pocket, moments, radio, sys, sleep, probe, sdk]
         default: tour
 
 env:
@@ -125,6 +125,12 @@ jobs:
             sleep 5
             end=$((SECONDS + 110)); i=0
             while [ $SECONDS -lt $end ]; do shot s$i; i=$((i + 1)); sleep 2; done
+          elif [ "$LX_PREVIEW_FOCUS" = "sdk" ]; then
+            # Sample data only (full-screen page covers the real chat). Steps: usage line on bubbles, model sheet with Route row,
+            # Route page, compact picker, drawer hero days, header toast.
+            sleep 5
+            end=$((SECONDS + 100)); i=0
+            while [ $SECONDS -lt $end ]; do shot k$i; i=$((i + 1)); sleep 3; done
           elif [ "$LX_PREVIEW_FOCUS" = "pocket" ]; then
             # Sample pocket-money cards in the chat (no server; nothing is sent), then the transfer panel and the ledger page.
             # Eight steps, 16 s each, starting about 6 s after the chat finishes loading.

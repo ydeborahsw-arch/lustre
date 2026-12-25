@@ -2582,8 +2582,8 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
         return out
     }
 
-    func ccCommand(_ kind: String, _ value: String) {
-        guard let u = URL(string: LustreConfig.apiBase + "/app/cc_command") else { return }
+    func ccCommand(_ kind: String, _ value: String, done: (([String: Any]) -> Void)? = nil) {
+        guard let u = URL(string: LustreConfig.apiBase + "/app/cc_command") else { done?([:]); return }
         var body: [String: Any] = ["kind": kind, "value": value]
         let sid = ChatListPlugin.live?.data.session ?? ""
         if !sid.isEmpty, sid != "__legacy__" { body["session_id"] = sid }
@@ -2592,7 +2592,43 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
         r.setValue("Bearer " + LustreConfig.secret, forHTTPHeaderField: "Authorization")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        URLSession.shared.dataTask(with: r).resume()
+        URLSession.shared.dataTask(with: r) { d, _, _ in
+            let j = d.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+            if let done { DispatchQueue.main.async { done(j) } }
+        }.resume()
+    }
+
+    /// 1225 新路/旧路:relay 那边读写的开关,这里镜像一份,顶栏胶囊和模型卡用
+    static let yanRouteKey = "lx.yan.route"
+    static var yanMode: String { UserDefaults.standard.string(forKey: yanRouteKey) ?? "" }
+    static func yanRouteName(_ m: String) -> String {
+        m == "sdk" ? "Direct" : (m == "cli" ? "Claude Code" : "—")
+    }
+    static func fetchYanRoute(_ done: @escaping (String?) -> Void) {
+        guard let u = URL(string: LustreConfig.apiBase + "/app/yan_mode") else { done(nil); return }
+        var r = URLRequest(url: u)
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        r.setValue("Bearer " + LustreConfig.secret, forHTTPHeaderField: "Authorization")
+        URLSession.shared.dataTask(with: r) { d, _, _ in
+            let m = d.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }?["mode"] as? String
+            if let m, !m.isEmpty { UserDefaults.standard.set(m, forKey: yanRouteKey) }
+            DispatchQueue.main.async { done(m) }
+        }.resume()
+    }
+    static func setYanRoute(_ mode: String, _ done: @escaping (Bool) -> Void) {
+        guard let u = URL(string: LustreConfig.apiBase + "/app/yan_mode") else { done(false); return }
+        var r = URLRequest(url: u)
+        r.httpMethod = "POST"
+        r.setValue("Bearer " + LustreConfig.secret, forHTTPHeaderField: "Authorization")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["mode": mode, "session_id": "yan-main"])
+        URLSession.shared.dataTask(with: r) { d, _, _ in
+            let j = d.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+            let ok = (j?["ok"] as? Bool) ?? false
+            let got = (j?["mode"] as? String) ?? mode
+            if ok { UserDefaults.standard.set(got, forKey: yanRouteKey) }
+            DispatchQueue.main.async { done(ok) }
+        }.resume()
     }
 
     struct MiniRow {
@@ -2877,6 +2913,25 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
         buildModelMain(into: sheet)
         host.addSubview(sheet)
         sheetRef = sheet
+        let was = NativeInputPlugin.yanMode
+        NativeInputPlugin.fetchYanRoute { [weak self, weak sheet] m in
+            guard let s = self, let sh = sheet, let m, m != was, s.sheetPage == "main" else { return }
+            s.buildModelMain(into: sh)
+        }
+    }
+
+    private var sheetPage = "main"
+
+    func dismissSheet() { sheetRef?.dismissSheet() }
+
+    func previewModelSheet(host: UIView, route: Bool) {
+        var d = NativeInputPlugin.nativeModelSpec()
+        for (k, v) in modelSpecD where d[k] == nil { d[k] = v }
+        modelSpecD = d
+        let sh = LXCardSheet(host: host, title: "Select model")
+        buildModelMain(into: sh)
+        if route { buildRoutePage(into: sh) }
+        sheetRef = sh
     }
 
     /// Context 行的数字、进度条比例和颜色:建卡和用量刷新共用这一份,两边不会算岔
@@ -2889,6 +2944,7 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
     }
 
     private func buildModelMain(into sheet: LXCardSheet) {
+        sheetPage = "main"
         sheet.content.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if let ctx = NativeInputPlugin.ctxRow(modelSpecD) {
             let box = LXCardSheet.cardBox()
@@ -2962,15 +3018,61 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
             s.buildEffortPage(into: sh)
         })
         sheet.content.addArrangedSubview(ebox)
+        if ChatListPlugin.live?.data.session == "yan-main" || LustreConfig.previewFocus == "sdk" {
+            let rbox = LXCardSheet.cardBox()
+            rbox.addArrangedSubview(sheetRow(title: "Route", chevron: true,
+                                             value: NativeInputPlugin.yanRouteName(NativeInputPlugin.yanMode)) { [weak self, weak sheet] in
+                guard let s = self, let sh = sheet else { return }
+                s.buildRoutePage(into: sh)
+            })
+            sheet.content.addArrangedSubview(rbox)
+        }
         let cbox = LXCardSheet.cardBox()
         cbox.addArrangedSubview(sheetRow(title: "Compact") { [weak self] in
-            self?.sheetRef?.dismissSheet()
-            self?.ccCommand("compact", "")
+            guard let s = self else { return }
+            s.sheetRef?.dismissSheet()
+            s.ccCommand("compact", "") { j in
+                guard (j["select"] as? Bool) == true else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { s.showCompactSelect() }
+            }
         })
         sheet.content.addArrangedSubview(cbox)
     }
 
+    private func buildRoutePage(into sheet: LXCardSheet) {
+        sheetPage = "route"
+        sheet.content.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let back = LXCardSheet.cardBox()
+        back.addArrangedSubview(sheetRow(title: "‹ Route", value: "") { [weak self, weak sheet] in
+            guard let s = self, let sh = sheet else { return }
+            s.buildModelMain(into: sh)
+        })
+        sheet.content.addArrangedSubview(back)
+        let box = LXCardSheet.cardBox()
+        let rows: [(val: String, title: String, sub: String)] = [
+            ("sdk", "Direct", "New route · SDK"),
+            ("cli", "Claude Code", "Old route · terminal"),
+        ]
+        let cur = NativeInputPlugin.yanMode
+        for (i, r) in rows.enumerated() {
+            box.addArrangedSubview(sheetRow(title: r.title, sub: r.sub, checked: cur == r.val) { [weak self] in
+                guard let s = self else { return }
+                NativeInputPlugin.setYanRoute(r.val) { ok in
+                    if !ok {
+                        LXToast.show("Couldn't switch route", host: s.card?.superview)
+                        return
+                    }
+                    s.sheetRef?.dismissSheet()
+                    LXToast.show("Route: " + (r.val == "sdk" ? "Direct" : "Claude Code"), host: s.card?.superview)
+                }
+            })
+            if i < rows.count - 1 { box.addArrangedSubview(LXCardSheet.sep()) }
+        }
+        sheet.content.addArrangedSubview(box)
+    }
+
     private func buildEffortPage(into sheet: LXCardSheet) {
+        sheetPage = "effort"
         sheet.content.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let back = LXCardSheet.cardBox()
         back.addArrangedSubview(sheetRow(title: "‹ Effort", value: "") { [weak self, weak sheet] in
@@ -2999,6 +3101,183 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
             if i < efforts.count - 1 { ebox.addArrangedSubview(LXCardSheet.sep()) }
         }
         sheet.content.addArrangedSubview(ebox)
+    }
+
+    static func fetchCompactCandidates(_ done: @escaping ([[String: Any]]) -> Void) {
+        if LustreConfig.isPreview {
+            let ts = ISO8601DateFormatter().string(from: Date())
+            done([
+                ["id": 1, "ts": ts, "from": "human", "kind": "user", "text": "Sample line one she said, kept word for word if ticked."],
+                ["id": 2, "ts": ts, "from": "ai", "kind": "reply", "text": "Sample reply line, a little longer so it wraps onto a second line and is cut off at the end of it with an ellipsis."],
+                ["id": 3, "ts": ts, "from": "human", "kind": "user", "text": "Another sample line."],
+            ])
+            return
+        }
+        guard let u = URL(string: LustreConfig.apiBase + "/app/sdk_compact_candidates?session_id=yan-main") else { done([]); return }
+        var r = URLRequest(url: u)
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        r.setValue("Bearer " + LustreConfig.secret, forHTTPHeaderField: "Authorization")
+        URLSession.shared.dataTask(with: r) { d, _, _ in
+            let arr = d.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }?["candidates"] as? [[String: Any]] ?? []
+            DispatchQueue.main.async { done(arr) }
+        }.resume()
+    }
+
+    static func postSdkCompact(_ keep: [Int], _ done: @escaping (Bool) -> Void) {
+        if LustreConfig.isPreview { done(true); return }
+        guard let u = URL(string: LustreConfig.apiBase + "/app/sdk_compact") else { done(false); return }
+        var r = URLRequest(url: u)
+        r.httpMethod = "POST"
+        r.setValue("Bearer " + LustreConfig.secret, forHTTPHeaderField: "Authorization")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["session_id": "yan-main", "keep_ids": keep])
+        URLSession.shared.dataTask(with: r) { d, _, _ in
+            let ok = (d.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }?["ok"] as? Bool) ?? false
+            DispatchQueue.main.async { done(ok) }
+        }.resume()
+    }
+
+    func showCompactSelect(host hostOverride: UIView? = nil) {
+        guard sheetRef == nil, let host = hostOverride ?? card?.superview ?? ChatListPlugin.live?.bridge?.viewController?.view else { return }
+        tv?.resignFirstResponder()
+        let sheet = LXCardSheet(host: host, title: "Compact")
+        let desc = UILabel()
+        desc.numberOfLines = 0
+        desc.font = LXBubbleCell.bodyFont().withSize(12.5)
+        desc.textColor = LXSheetInk.soft
+        desc.text = "Tick the lines to keep word for word. Unticked ones stay only in the summary."
+        sheet.content.addArrangedSubview(desc)
+
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.showsVerticalScrollIndicator = true
+        let list = UIStackView()
+        list.translatesAutoresizingMaskIntoConstraints = false
+        list.axis = .vertical
+        scroll.addSubview(list)
+        NSLayoutConstraint.activate([
+            scroll.heightAnchor.constraint(lessThanOrEqualToConstant: 320),
+            list.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            list.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            list.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            list.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            list.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+        ])
+        let box = LXCardSheet.cardBox()
+        box.addArrangedSubview(scroll)
+        sheet.content.addArrangedSubview(box)
+
+        let goBox = LXCardSheet.cardBox()
+        let go = UIButton(type: .custom)
+        go.setTitle("Compact (summary only)", for: .normal)
+        go.setTitleColor(LXSheetInk.star, for: .normal)
+        go.titleLabel?.font = LXBubbleCell.bodyFont().withSize(15)
+        go.heightAnchor.constraint(equalToConstant: 46).isActive = true
+        go.isEnabled = false
+        go.alpha = 0.45
+        goBox.addArrangedSubview(go)
+        sheet.content.addArrangedSubview(goBox)
+
+        var picked = Set<Int>()
+        var candIds: [Int] = []
+        func paintGo() {
+            go.setTitle(picked.isEmpty ? "Compact (summary only)" : "Compact (keep \(picked.count))", for: .normal)
+        }
+        go.addAction(UIAction { [weak self, weak host] _ in
+            guard let s = self else { return }
+            go.isEnabled = false
+            let keep = candIds.filter { picked.contains($0) }
+            NativeInputPlugin.postSdkCompact(keep) { ok in
+                if ok {
+                    s.sheetRef?.dismissSheet()
+                    LXToast.show("Compact started", host: host)
+                } else {
+                    go.isEnabled = true
+                    LXToast.show("Couldn't start compact", host: host)
+                }
+            }
+        }, for: .touchUpInside)
+
+        let loading = UILabel()
+        loading.text = "Loading…"
+        loading.font = LXBubbleCell.bodyFont().withSize(13)
+        loading.textColor = LXSheetInk.soft
+        loading.textAlignment = .center
+        loading.heightAnchor.constraint(equalToConstant: 60).isActive = true
+        list.addArrangedSubview(loading)
+
+        self.sheetRef = sheet
+
+        NativeInputPlugin.fetchCompactCandidates { [weak self, weak sheet] rows in
+            guard let s = self, let sh = sheet, s.sheetRef === sh else { return }
+            loading.removeFromSuperview()
+            if rows.isEmpty {
+                let e = UILabel()
+                e.text = "Nothing to pick"
+                e.font = LXBubbleCell.bodyFont().withSize(13)
+                e.textColor = LXSheetInk.soft
+                e.textAlignment = .center
+                e.heightAnchor.constraint(equalToConstant: 60).isActive = true
+                list.addArrangedSubview(e)
+                return
+            }
+            let chkCfg = UIImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+            for (i, r) in rows.enumerated() {
+                guard let id = r["id"] as? NSNumber, let txt = r["text"] as? String else { continue }
+                let mid = id.intValue
+                candIds.append(mid)
+                let who = ((r["from"] as? String) ?? "ai") == "human" ? "Her" : LXNick.yan
+                let ts = (r["ts"] as? String).flatMap { LXChatData.parseTs($0) }.map { LXChatData.timeFmt.string(from: $0) } ?? ""
+                let row = UIButton(type: .custom)
+                let h = UIStackView()
+                h.translatesAutoresizingMaskIntoConstraints = false
+                h.axis = .horizontal
+                h.alignment = .top
+                h.spacing = 10
+                h.isUserInteractionEnabled = false
+                let chk = UIImageView(image: UIImage(systemName: "circle", withConfiguration: chkCfg))
+                chk.tintColor = LXSheetInk.icon
+                chk.setContentHuggingPriority(.required, for: .horizontal)
+                let col = UIStackView()
+                col.axis = .vertical
+                col.spacing = 2
+                let top = UILabel()
+                top.text = ts.isEmpty ? who : who + " · " + ts
+                top.font = LXBubbleCell.bodyFont().withSize(12.5)
+                top.textColor = LXSheetInk.soft
+                let body = UILabel()
+                let flat = txt.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+                let clip = String(flat.prefix(120))
+                body.text = clip.count < flat.count ? clip + "…" : clip
+                body.numberOfLines = 2
+                body.lineBreakMode = .byTruncatingTail
+                body.font = LXBubbleCell.bodyFont().withSize(14)
+                body.textColor = LXSheetInk.text
+                col.addArrangedSubview(top)
+                col.addArrangedSubview(body)
+                h.addArrangedSubview(chk)
+                h.addArrangedSubview(col)
+                row.addSubview(h)
+                NSLayoutConstraint.activate([
+                    h.topAnchor.constraint(equalTo: row.topAnchor, constant: 10),
+                    h.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -10),
+                    h.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
+                    h.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
+                ])
+                row.addAction(UIAction { _ in
+                    let on: Bool
+                    if picked.contains(mid) { picked.remove(mid); on = false } else { picked.insert(mid); on = true }
+                    chk.image = UIImage(systemName: on ? "checkmark.circle.fill" : "circle", withConfiguration: chkCfg)
+                    chk.tintColor = on ? LXSheetInk.star : LXSheetInk.icon
+                    paintGo()
+                }, for: .touchUpInside)
+                list.addArrangedSubview(row)
+                if i < rows.count - 1 { list.addArrangedSubview(LXCardSheet.sep()) }
+            }
+            go.isEnabled = true
+            go.alpha = 1
+            paintGo()
+        }
     }
 
     func refreshSheetLive() {

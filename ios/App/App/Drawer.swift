@@ -292,7 +292,7 @@ struct LXDrawerSpec {
         if let t = d["title"] as? String, !t.isEmpty { s.title = t }
         s.since = (d["since"] as? String) ?? ""
         if let n = d["days"] as? NSNumber { s.days = n.intValue }
-        if LustreConfig.webless, let n = daysSince(s.since) { s.days = n }
+        if let n = daysSince(s.since) { s.days = n }
         s.noteText = (d["noteText"] as? String) ?? ""
         s.noteTs = (d["noteTs"] as? String) ?? ""
         if let arr = d["items"] as? [[String: Any]], !arr.isEmpty {
@@ -344,7 +344,7 @@ struct LXDrawerSpec {
         items.sort { (order.firstIndex(of: $0.menu) ?? Int.max) < (order.firstIndex(of: $1.menu) ?? Int.max) }
     }
     static func daysSince(_ since: String) -> Int? {
-        let parts = since.split(whereSeparator: { $0 == "/" || $0 == "-" || $0 == "." }).compactMap { Int($0) }
+        let parts = since.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
@@ -909,7 +909,7 @@ final class LXDrawerView: UIView {
     func apply(_ s: LXDrawerSpec, moon: String) {
         LXAvatarStore.loadDisk()
         let ava = LXAvatarStore.images["human"]
-        let newSig = s.sig + "|" + moon + "|" + (ava == nil ? "-" : "A\(Int(ava!.size.width))")
+        let newSig = s.sig + "|" + moon + "|" + (ava == nil ? "-" : "A\(Int(ava!.size.width))") + "|" + (s.days.map { String($0) } ?? "-")
         guard newSig != sig else { return }
         sig = newSig
         tint = LXDrawerTint.of(moon)
@@ -1363,6 +1363,7 @@ enum LXDrawer {
             ])
             view = v
         }
+        if let n = LXDrawerSpec.daysSince(spec.since) { spec.days = n }
         v.apply(spec, moon: RPSpec.moonState)
         if v.isHidden {
             v.isHidden = false

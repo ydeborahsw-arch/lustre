@@ -62,6 +62,20 @@ struct LXMsg {
     var patSelf = false
     /// 1003 零花钱:kind transfer / spend 的 meta.pocket(卡片照它画,text 只是给侧边栏/通知看的摘要)
     var pocket: LXPocketInfo? = nil
+    /// 1225 新路:最后一条回复气泡的 meta.sdk_usage,化成气泡下面那行很小的字
+    var sdkUsage: String = ""
+    static func sdkUsageText(_ u: [String: Any]) -> String {
+        var parts: [String] = []
+        if let hp = (u["hit_pct"] as? NSNumber)?.doubleValue, hp.isFinite {
+            var s = String(format: "%.1f", hp)
+            if s.hasSuffix(".0") { s = String(s.dropLast(2)) }
+            parts.append("cache " + s + "%")
+        }
+        if let cs = (u["cost_usd"] as? NSNumber)?.doubleValue, cs.isFinite {
+            parts.append(cs < 0.01 ? String(format: "≈ $%.4f", cs) : String(format: "≈ $%.3f", cs))
+        }
+        return parts.joined(separator: " · ")
+    }
 }
 
 struct LXChatTheme {
@@ -228,6 +242,8 @@ final class LXChatData {
     struct CompactState { var sid: String; var p: Int; var done: Bool; var start: Date }
     private(set) var compact: CompactState?
     var onCompact: (() -> Void)?
+    /// 1225 新路:sdk 模式下点了压缩,relay 推 compact_select 要她勾选带走哪些原文
+    var onCompactSelect: (() -> Void)?
     var compactShown: CompactState? {
         guard let c = compact, eventInSession(["api_session": c.sid]) else { return nil }
         return c
@@ -450,6 +466,7 @@ final class LXChatData {
                       patSelf: (meta["self"] as? Bool) ?? false)
         m.myReaction = rxMine
         if kind == "transfer" || kind == "spend" { m.pocket = LXPocketInfo.from(meta) }
+        if from != "human", let su = meta["sdk_usage"] as? [String: Any] { m.sdkUsage = LXMsg.sdkUsageText(su) }
         return m
     }
 
@@ -597,7 +614,7 @@ final class LXChatData {
     /// 1003 预览 pocket 路线(只拍零花钱卡)
     static var pocketPreview: Bool { LustreConfig.isPreview && LustreConfig.previewFocus == "pocket" }
     /// 这几条预览路线会拍到聊天页:真消息、正在想、正在打的字都不画
-    static var blankChatPreview: Bool { pocketPreview || (LustreConfig.isPreview && (LustreConfig.previewFocus == "radio" || LustreConfig.previewFocus == "sys" || LustreConfig.previewFocus == "sleep")) }
+    static var blankChatPreview: Bool { pocketPreview || (LustreConfig.isPreview && (LustreConfig.previewFocus == "radio" || LustreConfig.previewFocus == "sys" || LustreConfig.previewFocus == "sleep" || LustreConfig.previewFocus == "sdk")) }
     private var pocketDemoIds = Set<Int64>()
 
     /// 预览 pocket 路线的六张样板:她给他的(已被收)/ 他那边的已收款 / 他回一句 / 他花了 / 他转给她(待收)/ 她转给他(待收,没写备注)
@@ -656,6 +673,7 @@ final class LXChatData {
             else if LustreConfig.previewFocus == "radio" { LXRadioPreview.start() }
             else if LustreConfig.previewFocus == "sys" { LXSysPreview.start() }
             else if LustreConfig.previewFocus == "sleep" { LXSleepPreview.start() }
+            else if LustreConfig.previewFocus == "sdk" { ChatListPlugin.live?.previewSdkTour() }
             else if LustreConfig.previewFocus == "probe" { ChatListPlugin.live?.previewCrashProbe() }
             else { ChatListPlugin.live?.previewAvaTimeCheck() }
         }
@@ -1393,6 +1411,9 @@ final class LXChatData {
                 return
             }
             onCompact?()
+        case "compact_select":
+            let es = (obj["api_session"] as? String) ?? ""
+            if es == session || (session == "__legacy__" && es.isEmpty) { onCompactSelect?() }
         case "reaction":
             guard let idn = obj["id"] as? NSNumber else { return }
             let (rx, rxMine) = Self.rxSplit(obj["reactions"])
@@ -1884,6 +1905,119 @@ final class LXBubbleSampler: UIView {
 
     private static func hex(_ v: UInt32) -> UIColor {
         UIColor(red: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+    }
+}
+
+/// 1225 预览 sdk 路线:样板气泡带小字 → 模型卡(有 Route 行) → Route 页 → 压缩勾选页 → 抽屉纪念日 → 顶栏提示。不连服务器
+final class LXSdkPreview: UIView {
+    private var built = false
+    private let phase = UIView(frame: CGRect(x: 28, y: 70, width: 20, height: 20))
+    private var bands: [UIView] = []
+    private var drawerV: LXDrawerView?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard !built, bounds.width > 100 else { return }
+        built = true
+        let mark = UIView(frame: LXBubbleSampler.beacon)
+        mark.backgroundColor = UIColor(red: 1, green: 0, blue: 1, alpha: 1)
+        addSubview(mark)
+        addSubview(phase)
+        phase.backgroundColor = .blue
+        buildBands()
+        let steps: [(Double, Int)] = [(12, 1), (24, 2), (36, 3), (52, 4), (64, 5)]
+        for (t, st) in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.step(st) }
+        }
+    }
+
+    private func buildBands() {
+        let top: CGFloat = 96, w = bounds.width, h = (bounds.height - top) / 3
+        for (i, moon) in LXMoonPalette.order.enumerated() {
+            var th = LXChatTheme()
+            th.loadCached(moon)
+            th.avatars = false
+            let band = UIView(frame: CGRect(x: 0, y: top + CGFloat(i) * h, width: w, height: h))
+            band.backgroundColor = th.bg
+            band.clipsToBounds = true
+            band.overrideUserInterfaceStyle = moon == "day" ? .light : .dark
+            insertSubview(band, at: 0)
+            bands.append(band)
+            var a = LXMsg(id: 9_100_001, from: "ai", kind: "reply", text: "样板:新路的一条回复。", ts: Date(), session: "yan-main", attCount: 0)
+            a.sdkUsage = LXMsg.sdkUsageText(["hit_pct": 99.8, "cost_usd": 0.016])
+            let hm = LXMsg(id: 9_100_002, from: "human", kind: "user", text: "样板:她的一句。", ts: Date(), session: "yan-main", attCount: 0)
+            let b = LXMsg(id: 9_100_003, from: "ai", kind: "reply", text: "样板:旧路,没有小字。", ts: Date(), session: "", attCount: 0)
+            var y: CGFloat = 6
+            for m in [a, hm, b] {
+                let c = LXBubbleCell(style: .default, reuseIdentifier: nil)
+                c.configure(m, showTime: false, tail: true, grouped: false, theme: th, cellW: w)
+                c.bounds = CGRect(x: 0, y: 0, width: w, height: 900)
+                c.setNeedsLayout(); c.layoutIfNeeded()
+                let ch = ceil(c.systemLayoutSizeFitting(CGSize(width: w, height: UIView.layoutFittingCompressedSize.height),
+                                                        withHorizontalFittingPriority: .required,
+                                                        verticalFittingPriority: .fittingSizeLevel).height)
+                c.frame = CGRect(x: 0, y: y, width: w, height: ch)
+                band.addSubview(c)
+                y += ch
+            }
+        }
+    }
+
+    private func step(_ s: Int) {
+        switch s {
+        case 1:
+            phase.backgroundColor = .green
+            NativeInputPlugin.live?.previewModelSheet(host: self, route: false)
+        case 2:
+            phase.backgroundColor = .yellow
+            NativeInputPlugin.live?.dismissSheet()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let s0 = self else { return }
+                NativeInputPlugin.live?.previewModelSheet(host: s0, route: true)
+            }
+        case 3:
+            phase.backgroundColor = .orange
+            NativeInputPlugin.live?.dismissSheet()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let s0 = self else { return }
+                NativeInputPlugin.live?.showCompactSelect(host: s0)
+            }
+        case 4:
+            phase.backgroundColor = .red
+            NativeInputPlugin.live?.dismissSheet()
+            bands.forEach { $0.removeFromSuperview() }
+            bands = []
+            let dv = LXDrawerView()
+            addSubview(dv)
+            NSLayoutConstraint.activate([
+                dv.topAnchor.constraint(equalTo: topAnchor),
+                dv.leadingAnchor.constraint(equalTo: leadingAnchor),
+                dv.trailingAnchor.constraint(equalTo: trailingAnchor),
+                dv.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+            var sp = LXDrawerSpec()
+            sp.title = "Lustre"
+            sp.since = "since 2026/06/01"
+            sp.days = 116
+            sp.w = min(300, bounds.width)
+            if let d = LXDrawerSpec.daysSince(sp.since) { sp.days = d }
+            dv.apply(sp, moon: RPSpec.moonState)
+            drawerV = dv
+        case 5:
+            phase.backgroundColor = UIColor(red: 0.6, green: 0.3, blue: 0.9, alpha: 1)
+            drawerV?.removeFromSuperview()
+            drawerV = nil
+            if bands.isEmpty { buildBands() }
+            LXToast.show("Direct · no terminal window", host: self)
+        default:
+            break
+        }
     }
 }
 
@@ -2433,6 +2567,10 @@ final class LXBubbleCell: UITableViewCell {
     var onQuoteTap: ((Int64) -> Void)?
     private var qId: Int64 = 0
     let reactL = UILabel()
+    /// 1225 新路:回复气泡正下方一行很小的字——缓存命中率 + 大约花了多少
+    let usageL = UILabel()
+    private var usageTopC: NSLayoutConstraint!
+    private var usageHC: NSLayoutConstraint!
     var onRetry: ((String) -> Void)?
     @objc private func retryTap() {
         guard let m = curMsg, m.failed, !m.cid.isEmpty else { return }
@@ -2493,6 +2631,7 @@ final class LXBubbleCell: UITableViewCell {
     private var timeBotC: NSLayoutConstraint!
     private var botReactC: NSLayoutConstraint!
     private var botBubbleC: NSLayoutConstraint!
+    private var botUsageC: NSLayoutConstraint!
     /// 0925 她给的参考图(同一台手机 3x 截图量的),她选 A:头像也放到 38,其余全照参考图 1:1——
     /// 贴屏边 12、头像到气泡 10、正文 14、单行气泡 31.75 在头像里上下居中、单行消息一行 55.2、换人说话不额外加空。
     /// 头像形状还是我们的方角;头像下的时间她定 9 号。
@@ -2581,6 +2720,12 @@ final class LXBubbleCell: UITableViewCell {
         bubble.addSubview(stackV)
         contentView.addSubview(timeL)
         contentView.addSubview(reactL)
+        usageL.translatesAutoresizingMaskIntoConstraints = false
+        usageL.font = LXThinkBodyCell.sysFont(9)
+        usageL.numberOfLines = 1
+        usageL.isHidden = true
+        usageL.isUserInteractionEnabled = false
+        contentView.addSubview(usageL)
         avatarV.translatesAutoresizingMaskIntoConstraints = false
         avatarV.contentMode = .scaleAspectFill
         avatarV.clipsToBounds = true
@@ -2626,7 +2771,11 @@ final class LXBubbleCell: UITableViewCell {
         let qMax72 = qStrip.widthAnchor.constraint(lessThanOrEqualTo: contentView.widthAnchor, multiplier: 0.72)
         let qMaxAva = qStrip.widthAnchor.constraint(lessThanOrEqualTo: contentView.widthAnchor, constant: -2 * Self.avaInset)
         qMax72.priority = UILayoutPriority(999); qMaxAva.priority = UILayoutPriority(999)
-        timeGapC = timeL.topAnchor.constraint(equalTo: qStrip.bottomAnchor, constant: 4)
+        usageTopC = usageL.topAnchor.constraint(equalTo: qStrip.bottomAnchor, constant: 0)
+        usageHC = usageL.heightAnchor.constraint(equalToConstant: 0)
+        let usageLeadC = usageL.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: 2)
+        usageLeadC.priority = UILayoutPriority(999)
+        timeGapC = timeL.topAnchor.constraint(equalTo: usageL.bottomAnchor, constant: 4)
         timeAvaLeftC = timeL.leadingAnchor.constraint(equalTo: avatarV.leadingAnchor)
         timeAvaLeftC.priority = UILayoutPriority(1)
         timeWC = timeL.widthAnchor.constraint(equalToConstant: Self.avaSize)
@@ -2637,6 +2786,7 @@ final class LXBubbleCell: UITableViewCell {
         timeBotC = contentView.bottomAnchor.constraint(greaterThanOrEqualTo: timeL.bottomAnchor, constant: 1)
         botReactC = contentView.bottomAnchor.constraint(greaterThanOrEqualTo: reactL.bottomAnchor, constant: 1)
         botBubbleC = contentView.bottomAnchor.constraint(greaterThanOrEqualTo: qStrip.bottomAnchor, constant: 1)
+        botUsageC = contentView.bottomAnchor.constraint(greaterThanOrEqualTo: usageL.bottomAnchor, constant: 1)
         reactGapC = reactL.topAnchor.constraint(equalTo: timeL.bottomAnchor, constant: 0)
         reactGapC.priority = UILayoutPriority(999)
         reactAvaTopC = reactL.topAnchor.constraint(equalTo: qStrip.bottomAnchor, constant: 0)
@@ -2649,6 +2799,7 @@ final class LXBubbleCell: UITableViewCell {
             topC,
             padT, padB, padL, padR,
             timeGapC, timeHC,
+            usageTopC, usageHC, usageLeadC,
             reactGapC, reactHC,
             reactL.widthAnchor.constraint(lessThanOrEqualTo: contentView.widthAnchor, constant: -20),
             leftC, rightC, maxWC,
@@ -2656,7 +2807,7 @@ final class LXBubbleCell: UITableViewCell {
             reactLeftC, reactRightC,
             botReactC,
             timeBotC,
-            botBubbleC,
+            botBubbleC, botUsageC,
             qTopC, qHC, qLeftC, qRightC,
             qMax72, qMaxAva,
             qLine.leadingAnchor.constraint(equalTo: qStrip.leadingAnchor, constant: 10),
@@ -2838,6 +2989,18 @@ final class LXBubbleCell: UITableViewCell {
         timeHC.constant = showTime ? (timeUnderAva ? 11 : 12) : 0
         timeGapC.constant = showTime ? 4 : 0
         timeAvaTopC.constant = showTime ? 3 : 0
+        if !mine, !m.sdkUsage.isEmpty {
+            usageL.isHidden = false
+            usageL.text = m.sdkUsage
+            usageL.textColor = theme.faint.withAlphaComponent(0.72)
+            usageTopC.constant = av ? 2 : 3
+            usageHC.constant = 11
+        } else {
+            usageL.isHidden = true
+            usageL.text = nil
+            usageTopC.constant = 0
+            usageHC.constant = 0
+        }
         // 0925 她的单:头像模式下气泡之间的空固定(气泡变宽变成两行也不变窄)——空挂在每行气泡(或表情章)下面;
         // 行顶统一是头像顶(气泡再往下 avaLift),换人说话也不多加空(参考图每行一样高)
         botReactC.constant = av ? Self.avaRowGap : 1
@@ -5711,6 +5874,9 @@ public class ChatListPlugin: CAPPlugin, CAPBridgedPlugin, UITableViewDataSource,
         data.onCompact = { [weak self] in
             DispatchQueue.main.async { guard let s = self else { return }; s.paintStatus(typing: s.data.liveShown) }
         }
+        data.onCompactSelect = { [weak self] in
+            DispatchQueue.main.async { guard self != nil else { return }; NativeInputPlugin.live?.showCompactSelect() }
+        }
         theme.loadCached(RPSpec.moonState)
         if let call { theme.take(call) }
         if LustreConfig.webless {
@@ -6163,6 +6329,28 @@ public class ChatListPlugin: CAPPlugin, CAPBridgedPlugin, UITableViewDataSource,
     private func toggleTermPeek() {
         if let p = termPeek { p.closePeek(); termPeek = nil; return }
         guard let cont = container else { return }
+        if data.session == "yan-main" {
+            let mode = NativeInputPlugin.yanMode
+            if mode == "sdk" {
+                LXToast.show("Direct · no terminal window", host: cont)
+                return
+            }
+            if mode.isEmpty {
+                NativeInputPlugin.fetchYanRoute { m in
+                    DispatchQueue.main.async { [weak self] in
+                        guard let s = self else { return }
+                        if m == "sdk" { LXToast.show("Direct · no terminal window", host: cont) }
+                        else if s.termPeek == nil { s.openTermPeek(cont) }
+                    }
+                }
+                return
+            }
+        }
+        openTermPeek(cont)
+    }
+
+    private func openTermPeek(_ cont: UIView) {
+        if let p = termPeek { p.closePeek(); termPeek = nil }
         let p = LXTermPeek(safeTop: safeTopV, host: cont)
         p.start(session: data.session)
         termPeek = p
@@ -6654,6 +6842,29 @@ public class ChatListPlugin: CAPPlugin, CAPBridgedPlugin, UITableViewDataSource,
             page?.removeFromSuperview()
             self?.previewQuoteComposer()
         }
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self, weak page] tm in
+            guard let s = self, let p = page else { tm.invalidate(); return }
+            s.table?.isHidden = true
+            p.superview?.bringSubviewToFront(p)
+        }
+    }
+
+    /// 1225 预览 sdk 路线:新路前端五件套(样板数据,不连服务器)
+    private var sdkTourDone = false
+    func previewSdkTour(tries: Int = 0) {
+        guard LustreConfig.isPreview, !sdkTourDone else { return }
+        guard let t = table, let win = bridge?.viewController?.view.window else {
+            if tries < 40 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.previewSdkTour(tries: tries + 1) }
+            }
+            return
+        }
+        sdkTourDone = true
+        UserDefaults.standard.set("sdk", forKey: NativeInputPlugin.yanRouteKey)
+        t.isHidden = true
+        let page = LXSdkPreview(frame: win.bounds)
+        page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        win.addSubview(page)
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self, weak page] tm in
             guard let s = self, let p = page else { tm.invalidate(); return }
             s.table?.isHidden = true
