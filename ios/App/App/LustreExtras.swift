@@ -3155,7 +3155,12 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
         list.translatesAutoresizingMaskIntoConstraints = false
         list.axis = .vertical
         scroll.addSubview(list)
+        // 1225 预览抓到:UIScrollView 在 stack 里没有高度 → 候选行整块被压成 0 高看不见。
+        // 贴合内容高度(999,让位给下面的 320 上限):内容少时不多留白,多时可滚。
+        let fitH = scroll.heightAnchor.constraint(equalTo: list.heightAnchor)
+        fitH.priority = UILayoutPriority(999)
         NSLayoutConstraint.activate([
+            fitH,
             scroll.heightAnchor.constraint(lessThanOrEqualToConstant: 320),
             list.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
             list.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
