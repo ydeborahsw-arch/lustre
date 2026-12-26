@@ -2036,18 +2036,14 @@ final class LXSdkPreview: UIView {
                 rp.trailingAnchor.constraint(equalTo: trailingAnchor),
                 rp.bottomAnchor.constraint(equalTo: bottomAnchor),
             ])
-            let iso = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
-            let sess: [String: Any] = ["pct": 12, "resets_at": iso]
-            let wkAll: [String: Any] = ["pct": 34, "resets_at": iso]
-            let wkFab: [String: Any] = ["pct": 8, "resets_at": iso]
-            let official: [String: Any] = ["session": sess, "week_all": wkAll, "week_fable": wkFab, "week_fable_name": "Fable"]
+            // 128428 她现在没订阅:official 空 → Usage 卡应整张藏起来(假数据照现实来)
             let zhaoSp: [String: Any] = ["today_rounds": 58, "week_rounds": 162, "today_usd": 0.17, "week_usd": 0.51]
             let yanSp: [String: Any] = ["today_rounds": 46, "week_rounds": 89, "today_usd": 1.78, "week_usd": 2.95]
             let spend: [String: Any] = ["zhao": zhaoSp, "yan": yanSp]
             let zhaoCx: [String: Any] = ["rounds": 3, "ctx": 146112, "limit": 500000, "pct": 29]
             let yanCx: [String: Any] = ["rounds": 89, "ctx": 44449, "limit": 200000, "pct": 22]
             let context: [String: Any] = ["zhao": zhaoCx, "yan": yanCx]
-            let fake: [String: Any] = ["updated": ISO8601DateFormatter().string(from: Date()), "official": official,
+            let fake: [String: Any] = ["updated": ISO8601DateFormatter().string(from: Date()), "official": NSNull(),
                                        "spend": spend, "context": context]
             rp.renderUsage(fake)
         default:
