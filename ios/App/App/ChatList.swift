@@ -2041,7 +2041,7 @@ final class LXSdkPreview: UIView {
             let wkAll: [String: Any] = ["pct": 34, "resets_at": iso]
             let wkFab: [String: Any] = ["pct": 8, "resets_at": iso]
             let official: [String: Any] = ["session": sess, "week_all": wkAll, "week_fable": wkFab, "week_fable_name": "Fable"]
-            let zhaoSp: [String: Any] = ["today_rounds": 43, "today_usd": 18.55, "week_usd": 80.35]
+            let zhaoSp: [String: Any] = ["today_rounds": 44, "today_usd": 0.10, "week_usd": 0.45]
             let yanSp: [String: Any] = ["today_rounds": 46, "today_usd": 1.76, "week_usd": 2.92]
             let spend: [String: Any] = ["zhao": zhaoSp, "yan": yanSp]
             let fake: [String: Any] = ["updated": ISO8601DateFormatter().string(from: Date()), "official": official,

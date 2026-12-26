@@ -3066,8 +3066,8 @@ final class RPanelView: UIView {
         ])
 
         stack.addArrangedSubview(buildUsageCard())
-        stack.addArrangedSubview(buildSpendCard("zhao", "Zhao", "Max plan · ≈ at list price"))
-        stack.addArrangedSubview(buildSpendCard("yan", "Yan", "Direct API · ≈ at list price"))
+        stack.addArrangedSubview(buildSpendCard("zhao", "Zhao", "≈ billed via ZenMux"))
+        stack.addArrangedSubview(buildSpendCard("yan", "Yan", "≈ billed via ZenMux"))
         stack.addArrangedSubview(buildMiniCard())
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -3326,8 +3326,8 @@ final class RPanelView: UIView {
         statBs = []; statSs = []; actionRows = []; spendVals = [:]; spendTitles = [:]
         rowSession = RPUsageRow(); rowWeekAll = RPUsageRow(); rowFable = RPUsageRow(); rowEleven = RPUsageRow()
         stack.addArrangedSubview(buildUsageCard())
-        stack.addArrangedSubview(buildSpendCard("zhao", "Zhao", "Max plan · ≈ at list price"))
-        stack.addArrangedSubview(buildSpendCard("yan", "Yan", "Direct API · ≈ at list price"))
+        stack.addArrangedSubview(buildSpendCard("zhao", "Zhao", "≈ billed via ZenMux"))
+        stack.addArrangedSubview(buildSpendCard("yan", "Yan", "≈ billed via ZenMux"))
         stack.addArrangedSubview(buildMiniCard())
         for (i, v) in keepVals.enumerated() where i < actionRows.count {
             if let v = v { actionRows[i].valL.text = v }
