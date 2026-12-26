@@ -3235,8 +3235,10 @@ final class RPanelView: UIView {
 
     func renderUsage(_ d: [String: Any]) {
         let off = (d["official"] as? [String: Any]) ?? [:]
-        // 128428 她:没订阅(official 空)就整张 Usage 卡藏起来;以后有订阅数据了自动回来
-        usageCard?.isHidden = off.isEmpty && (d["eleven"] == nil)
+        // 128428/128449 她:没订阅(official 空)就整张 Usage 卡藏起来(UIStackView 里 isHidden 会收掉、下面卡片上移);
+        // 以后有订阅数据了自动回来。注意 JSON 的 null 解出来是 NSNull 不是 nil —— 要用 as? 判。
+        let hasEleven = (d["eleven"] as? [String: Any]) != nil
+        usageCard?.isHidden = off.isEmpty && !hasEleven
         func row(_ r: RPUsageRow, _ label: String, _ key: String) {
             guard let o = off[key] as? [String: Any], let p = o["pct"] as? NSNumber else { r.isHidden = true; return }
             r.isHidden = false

@@ -2043,8 +2043,9 @@ final class LXSdkPreview: UIView {
             let zhaoCx: [String: Any] = ["rounds": 3, "ctx": 146112, "limit": 500000, "pct": 29]
             let yanCx: [String: Any] = ["rounds": 89, "ctx": 44449, "limit": 200000, "pct": 22]
             let context: [String: Any] = ["zhao": zhaoCx, "yan": yanCx]
+            // 照真实 usage.json 的形:official 和 eleven 都是 JSON null(=NSNull),128449 的坑就在这
             let fake: [String: Any] = ["updated": ISO8601DateFormatter().string(from: Date()), "official": NSNull(),
-                                       "spend": spend, "context": context]
+                                       "eleven": NSNull(), "spend": spend, "context": context]
             rp.renderUsage(fake)
         default:
             break
