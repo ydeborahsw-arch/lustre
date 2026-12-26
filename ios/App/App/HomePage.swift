@@ -3068,8 +3068,8 @@ final class RPanelView: UIView {
 
         stack.addArrangedSubview(buildUsageCard())
         // 1226 她的单(128419):他的卡放上面,我的放下面;128428:一行三组
-        stack.addArrangedSubview(buildSpendCard("yan", "Yan", "≈ billed via ZenMux"))
-        stack.addArrangedSubview(buildSpendCard("zhao", "Zhao", "≈ billed via ZenMux"))
+        stack.addArrangedSubview(buildSpendCard("yan", "Yan"))
+        stack.addArrangedSubview(buildSpendCard("zhao", "Zhao"))
         stack.addArrangedSubview(buildMiniCard())
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -3142,7 +3142,7 @@ final class RPanelView: UIView {
 
     /// 1226 她的单(128351/128378/128381):右面板两人各一张花费卡;128428 她改:六个小格太挤 →
     /// 一行三组(日金额 / 周金额 / 上下文进度),每组下面一行小字角标显示对应轮次,无底框。
-    private func buildSpendCard(_ key: String, _ title: String, _ foot: String) -> UIView {
+    private func buildSpendCard(_ key: String, _ title: String) -> UIView {
         let cardV = card()
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -3177,21 +3177,14 @@ final class RPanelView: UIView {
             bs.append(b); cs.append(s)
             row.addArrangedSubview(col)
         }
-        let footL = UILabel()
-        footL.translatesAutoresizingMaskIntoConstraints = false
-        footL.font = LXDrawerTint.font(11)
-        footL.textColor = RPSpec.fainter
-        footL.text = foot
-        for v in [label, row, footL] { cardV.addSubview(v) }
+        for v in [label, row] { cardV.addSubview(v) }
         NSLayoutConstraint.activate([
             label.topAnchor.constraint(equalTo: cardV.topAnchor, constant: 14),
             label.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
             row.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 10),
             row.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 12),
             row.trailingAnchor.constraint(equalTo: cardV.trailingAnchor, constant: -12),
-            footL.topAnchor.constraint(equalTo: row.bottomAnchor, constant: 8),
-            footL.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
-            footL.bottomAnchor.constraint(equalTo: cardV.bottomAnchor, constant: -14),
+            row.bottomAnchor.constraint(equalTo: cardV.bottomAnchor, constant: -14),
         ])
         spendVals[key] = bs
         spendCaps[key] = cs
@@ -3307,8 +3300,8 @@ final class RPanelView: UIView {
         rowSession = RPUsageRow(); rowWeekAll = RPUsageRow(); rowFable = RPUsageRow(); rowEleven = RPUsageRow()
         stack.addArrangedSubview(buildUsageCard())
         // 1226 她的单(128419):他的卡放上面,我的放下面
-        stack.addArrangedSubview(buildSpendCard("yan", "Yan", "≈ billed via ZenMux"))
-        stack.addArrangedSubview(buildSpendCard("zhao", "Zhao", "≈ billed via ZenMux"))
+        stack.addArrangedSubview(buildSpendCard("yan", "Yan"))
+        stack.addArrangedSubview(buildSpendCard("zhao", "Zhao"))
         stack.addArrangedSubview(buildMiniCard())
         for (i, v) in keepVals.enumerated() where i < actionRows.count {
             if let v = v { actionRows[i].valL.text = v }
