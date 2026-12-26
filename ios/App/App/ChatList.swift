@@ -2045,7 +2045,7 @@ final class LXSdkPreview: UIView {
             let yanSp: [String: Any] = ["today_rounds": 46, "today_usd": 1.76, "week_usd": 2.92]
             let spend: [String: Any] = ["zhao": zhaoSp, "yan": yanSp]
             let fake: [String: Any] = ["updated": ISO8601DateFormatter().string(from: Date()), "official": official,
-                                       "window_5h": 471705, "today": 509679, "week": 5876723, "spend": spend]
+                                       "spend": spend]
             rp.renderUsage(fake)
         default:
             break

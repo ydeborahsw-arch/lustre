@@ -2939,7 +2939,6 @@ final class RPanelView: UIView {
     private var rowEleven = RPUsageRow()
     private let backBtn = UIButton(type: .custom), moonBtn = UIButton(type: .custom)
     private let fableTitleDefault = "Weekly · Fable"
-    private var statBs: [UILabel] = [], statSs: [UILabel] = []
     private let updatedL = UILabel()
     private var spendVals: [String: [UILabel]] = [:]   // 1226 她的单:昭 / 他 各一张花费卡(今天几轮 / 今天≈$ / 本周≈$)
     private var spendTitles: [String: UILabel] = [:]
@@ -3118,47 +3117,19 @@ final class RPanelView: UIView {
         inner.axis = .vertical
         inner.spacing = 12
         for r in [rowSession, rowWeekAll, rowFable, rowEleven] { inner.addArrangedSubview(r) }
-        let statsRow = UIStackView()
-        statsRow.translatesAutoresizingMaskIntoConstraints = false
-        statsRow.axis = .horizontal
-        statsRow.spacing = 8
-        statsRow.distribution = .fillEqually
-        for cap in ["5h window", "Today", "This week"] {
-            let box = UIView()
-            box.translatesAutoresizingMaskIntoConstraints = false
-            box.backgroundColor = RPSpec.statBg
-            box.layer.cornerRadius = 11
-            let b = UILabel(); b.font = LXDrawerTint.font(14.5); b.textColor = RPSpec.text
-            let s = UILabel(); s.font = LXDrawerTint.font(10.5); s.textColor = RPSpec.fainter
-            s.text = cap
-            for l in [b, s] { l.translatesAutoresizingMaskIntoConstraints = false; l.textAlignment = .center; box.addSubview(l) }
-            NSLayoutConstraint.activate([
-                b.topAnchor.constraint(equalTo: box.topAnchor, constant: 8),
-                b.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
-                b.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4),
-                s.topAnchor.constraint(equalTo: b.bottomAnchor, constant: 2),
-                s.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
-                s.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4),
-                s.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -8),
-            ])
-            statBs.append(b); statSs.append(s)
-            statsRow.addArrangedSubview(box)
-        }
+        // 1226 她的裁决(128358/128360):旧的三格 token 数(5h window/Today/This week)是叠出来的、
+        // 重复计还漏掉缓存读取,撤掉;花费看下面两张 $ 卡
         updatedL.translatesAutoresizingMaskIntoConstraints = false
         updatedL.font = LXDrawerTint.font(11)
         updatedL.textColor = RPSpec.fainter
-        for v in [label, inner, statsRow, updatedL] { cardV.addSubview(v) }
+        for v in [label, inner, updatedL] { cardV.addSubview(v) }
         NSLayoutConstraint.activate([
             label.topAnchor.constraint(equalTo: cardV.topAnchor, constant: 14),
             label.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
             inner.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 11),
             inner.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
             inner.trailingAnchor.constraint(equalTo: cardV.trailingAnchor, constant: -15),
-            statsRow.topAnchor.constraint(equalTo: inner.bottomAnchor, constant: 12),
-            statsRow.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
-            statsRow.trailingAnchor.constraint(equalTo: cardV.trailingAnchor, constant: -15),
-            statsRow.heightAnchor.constraint(equalToConstant: 54),
-            updatedL.topAnchor.constraint(equalTo: statsRow.bottomAnchor, constant: 9),
+            updatedL.topAnchor.constraint(equalTo: inner.bottomAnchor, constant: 12),
             updatedL.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
             updatedL.bottomAnchor.constraint(equalTo: cardV.bottomAnchor, constant: -14),
         ])
@@ -3288,12 +3259,6 @@ final class RPanelView: UIView {
             rowEleven.set("ElevenLabs · voice", pct: min(100, Int(p.doubleValue.rounded())),
                           valueTxt: "\(RPSpec.tok(used)) / \(RPSpec.tok(lim)) · \(Int(p.doubleValue.rounded()))%\(rs)")
         } else { rowEleven.isHidden = true }
-        let vals: [Double] = [
-            (d["window_5h"] as? NSNumber)?.doubleValue ?? 0,
-            (d["today"] as? NSNumber)?.doubleValue ?? 0,
-            (d["week"] as? NSNumber)?.doubleValue ?? 0,
-        ]
-        for (i, v) in vals.enumerated() where i < statBs.count { statBs[i].text = RPSpec.tok(v) }
         spendTitles["zhao"]?.attributedText = NSAttributedString(string: LXNick.zhaoSet ?? "Zhao", attributes: [.kern: 0.125])
         spendTitles["yan"]?.attributedText = NSAttributedString(string: LXNick.yanSet ?? "Yan", attributes: [.kern: 0.125])
         if let sp = d["spend"] as? [String: Any] {
@@ -3323,7 +3288,7 @@ final class RPanelView: UIView {
         let keepOffset = scroll.contentOffset
         let keepVals = actionRows.map { $0.valL.text }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        statBs = []; statSs = []; actionRows = []; spendVals = [:]; spendTitles = [:]
+        actionRows = []; spendVals = [:]; spendTitles = [:]
         rowSession = RPUsageRow(); rowWeekAll = RPUsageRow(); rowFable = RPUsageRow(); rowEleven = RPUsageRow()
         stack.addArrangedSubview(buildUsageCard())
         stack.addArrangedSubview(buildSpendCard("zhao", "Zhao", "≈ billed via ZenMux"))
