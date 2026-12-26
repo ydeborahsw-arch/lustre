@@ -3234,6 +3234,9 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
                 let who = ((r["from"] as? String) ?? "ai") == "human" ? "Her" : LXNick.yan
                 let ts = (r["ts"] as? String).flatMap { LXChatData.parseTs($0) }.map { LXChatData.timeFmt.string(from: $0) } ?? ""
                 let row = UIButton(type: .custom)
+                // 1226 真机抓到:候选 425 条时 scroll 高度被 320 封顶,list 高度=scroll 高度 → 每行被压扁、字变一条线。
+                // 把行和行里的字设成不许纵向压缩:list 就按内容长高,fitH(999) 自动让路,scroll 在 320 里滚。
+                row.setContentCompressionResistancePriority(.required, for: .vertical)
                 let h = UIStackView()
                 h.translatesAutoresizingMaskIntoConstraints = false
                 h.axis = .horizontal
@@ -3250,11 +3253,13 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
                 top.text = ts.isEmpty ? who : who + " · " + ts
                 top.font = LXBubbleCell.bodyFont().withSize(12.5)
                 top.textColor = LXSheetInk.soft
+                top.setContentCompressionResistancePriority(.required, for: .vertical)
                 let body = UILabel()
                 let flat = txt.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
                 let clip = String(flat.prefix(120))
                 body.text = clip.count < flat.count ? clip + "…" : clip
                 body.numberOfLines = 2
+                body.setContentCompressionResistancePriority(.required, for: .vertical)
                 body.lineBreakMode = .byTruncatingTail
                 body.font = LXBubbleCell.bodyFont().withSize(14)
                 body.textColor = LXSheetInk.text
