@@ -2044,8 +2044,8 @@ final class LXSdkPreview: UIView {
             let zhaoSp: [String: Any] = ["today_rounds": 53, "week_rounds": 157, "today_usd": 0.13, "week_usd": 0.48]
             let yanSp: [String: Any] = ["today_rounds": 46, "week_rounds": 89, "today_usd": 1.76, "week_usd": 2.92]
             let spend: [String: Any] = ["zhao": zhaoSp, "yan": yanSp]
-            let zhaoCx: [String: Any] = ["rounds": 8, "ctx": 149364, "limit": 200000, "pct": 75]
-            let yanCx: [String: Any] = ["rounds": 125, "ctx": 44449, "limit": 200000, "pct": 22]
+            let zhaoCx: [String: Any] = ["rounds": 9, "ctx": 163692, "limit": 200000, "pct": 82]
+            let yanCx: [String: Any] = ["rounds": 122, "ctx": 44449, "limit": 200000, "pct": 22]
             let context: [String: Any] = ["zhao": zhaoCx, "yan": yanCx]
             let fake: [String: Any] = ["updated": ISO8601DateFormatter().string(from: Date()), "official": official,
                                        "spend": spend, "context": context]
