@@ -2941,6 +2941,8 @@ final class RPanelView: UIView {
     private let fableTitleDefault = "Weekly · Fable"
     private var statBs: [UILabel] = [], statSs: [UILabel] = []
     private let updatedL = UILabel()
+    private var spendVals: [String: [UILabel]] = [:]   // 1226 她的单:昭 / 他 各一张花费卡(今天几轮 / 今天≈$ / 本周≈$)
+    private var spendTitles: [String: UILabel] = [:]
     let rowsById: [(String, String)] = [
         ("chatAvatarsRow", "Message avatars"),
         ("avatarMenu", "Change avatar"),
@@ -3064,6 +3066,8 @@ final class RPanelView: UIView {
         ])
 
         stack.addArrangedSubview(buildUsageCard())
+        stack.addArrangedSubview(buildSpendCard("zhao", "Zhao", "Max plan · ≈ at list price"))
+        stack.addArrangedSubview(buildSpendCard("yan", "Yan", "Direct API · ≈ at list price"))
         stack.addArrangedSubview(buildMiniCard())
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -3161,6 +3165,63 @@ final class RPanelView: UIView {
         return cardV
     }
 
+    /// 1226 她的单(128351):右面板给两人各一张卡 —— 今天几轮对话 / 今天花了多少 / 本周花了多少
+    private func buildSpendCard(_ key: String, _ title: String, _ foot: String) -> UIView {
+        let cardV = card()
+        let label = UILabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.font = LXDrawerTint.font(12.5)
+        label.textColor = RPSpec.faint
+        label.attributedText = NSAttributedString(string: title, attributes: [.kern: 0.125])
+        spendTitles[key] = label
+        let statsRow = UIStackView()
+        statsRow.translatesAutoresizingMaskIntoConstraints = false
+        statsRow.axis = .horizontal
+        statsRow.spacing = 8
+        statsRow.distribution = .fillEqually
+        var bs: [UILabel] = []
+        for cap in ["Rounds today", "Today", "This week"] {
+            let box = UIView()
+            box.translatesAutoresizingMaskIntoConstraints = false
+            box.backgroundColor = RPSpec.statBg
+            box.layer.cornerRadius = 11
+            let b = UILabel(); b.font = LXDrawerTint.font(14.5); b.textColor = RPSpec.text; b.text = "—"
+            let s = UILabel(); s.font = LXDrawerTint.font(10.5); s.textColor = RPSpec.fainter
+            s.text = cap
+            for l in [b, s] { l.translatesAutoresizingMaskIntoConstraints = false; l.textAlignment = .center; box.addSubview(l) }
+            NSLayoutConstraint.activate([
+                b.topAnchor.constraint(equalTo: box.topAnchor, constant: 8),
+                b.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
+                b.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4),
+                s.topAnchor.constraint(equalTo: b.bottomAnchor, constant: 2),
+                s.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
+                s.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4),
+                s.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -8),
+            ])
+            bs.append(b)
+            statsRow.addArrangedSubview(box)
+        }
+        let footL = UILabel()
+        footL.translatesAutoresizingMaskIntoConstraints = false
+        footL.font = LXDrawerTint.font(11)
+        footL.textColor = RPSpec.fainter
+        footL.text = foot
+        for v in [label, statsRow, footL] { cardV.addSubview(v) }
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: cardV.topAnchor, constant: 14),
+            label.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
+            statsRow.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 11),
+            statsRow.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
+            statsRow.trailingAnchor.constraint(equalTo: cardV.trailingAnchor, constant: -15),
+            statsRow.heightAnchor.constraint(equalToConstant: 54),
+            footL.topAnchor.constraint(equalTo: statsRow.bottomAnchor, constant: 9),
+            footL.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
+            footL.bottomAnchor.constraint(equalTo: cardV.bottomAnchor, constant: -14),
+        ])
+        spendVals[key] = bs
+        return cardV
+    }
+
     private func buildMiniCard() -> UIView {
         let cardV = card()
         let inner = UIStackView()
@@ -3233,6 +3294,19 @@ final class RPanelView: UIView {
             (d["week"] as? NSNumber)?.doubleValue ?? 0,
         ]
         for (i, v) in vals.enumerated() where i < statBs.count { statBs[i].text = RPSpec.tok(v) }
+        spendTitles["zhao"]?.attributedText = NSAttributedString(string: LXNick.zhaoSet ?? "Zhao", attributes: [.kern: 0.125])
+        spendTitles["yan"]?.attributedText = NSAttributedString(string: LXNick.yanSet ?? "Yan", attributes: [.kern: 0.125])
+        if let sp = d["spend"] as? [String: Any] {
+            for key in ["zhao", "yan"] {
+                guard let o = sp[key] as? [String: Any], let bs = spendVals[key], bs.count >= 3 else { continue }
+                let rounds = (o["today_rounds"] as? NSNumber)?.intValue ?? 0
+                let tu = (o["today_usd"] as? NSNumber)?.doubleValue ?? 0
+                let wu = (o["week_usd"] as? NSNumber)?.doubleValue ?? 0
+                bs[0].text = "\(rounds)"
+                bs[1].text = String(format: "$%.2f", tu)
+                bs[2].text = String(format: "$%.2f", wu)
+            }
+        }
         if let up = d["updated"] as? String {
             let f = ISO8601DateFormatter()
             let df = DateFormatter(); df.dateFormat = "HH:mm"
@@ -3249,9 +3323,11 @@ final class RPanelView: UIView {
         let keepOffset = scroll.contentOffset
         let keepVals = actionRows.map { $0.valL.text }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        statBs = []; statSs = []; actionRows = []
+        statBs = []; statSs = []; actionRows = []; spendVals = [:]; spendTitles = [:]
         rowSession = RPUsageRow(); rowWeekAll = RPUsageRow(); rowFable = RPUsageRow(); rowEleven = RPUsageRow()
         stack.addArrangedSubview(buildUsageCard())
+        stack.addArrangedSubview(buildSpendCard("zhao", "Zhao", "Max plan · ≈ at list price"))
+        stack.addArrangedSubview(buildSpendCard("yan", "Yan", "Direct API · ≈ at list price"))
         stack.addArrangedSubview(buildMiniCard())
         for (i, v) in keepVals.enumerated() where i < actionRows.count {
             if let v = v { actionRows[i].valL.text = v }

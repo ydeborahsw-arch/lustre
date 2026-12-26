@@ -1933,7 +1933,8 @@ final class LXSdkPreview: UIView {
         buildBands()
         // 1225 预览 43:模拟器截图一次要好几秒,24-36s 的 Route 页没被拍到、64s 的 toast 只活 1.8s 也没拍到。
         // 每步拉宽到 18s,toast 那步在 step(5) 里反复重放,保证截图能撞上。
-        let steps: [(Double, Int)] = [(12, 1), (24, 2), (42, 3), (60, 4), (78, 5)]
+        // 1226 她的单(128351):再加一步(6)拍右面板新增的两张花费卡(昭 / 他 各一张)
+        let steps: [(Double, Int)] = [(12, 1), (24, 2), (40, 3), (56, 4), (72, 5), (88, 6)]
         for (t, st) in steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.step(st) }
         }
@@ -2016,13 +2017,36 @@ final class LXSdkPreview: UIView {
             drawerV?.removeFromSuperview()
             drawerV = nil
             if bands.isEmpty { buildBands() }
-            // toast 只活 1.8s,截图撞不上 → 预览里每 1.3s 重放一次,连放 16 次(约 20s)
-            for i in 0..<16 {
+            // toast 只活 1.8s,截图撞不上 → 预览里每 1.3s 重放一次,连放 8 次(约 10s,给后面的面板步留时间)
+            for i in 0..<8 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 1.3) { [weak self] in
                     guard let s0 = self else { return }
                     LXToast.show("Direct · no terminal window", host: s0)
                 }
             }
+        case 6:
+            phase.backgroundColor = .magenta
+            bands.forEach { $0.removeFromSuperview() }
+            bands = []
+            let rp = RPanelView()
+            addSubview(rp)
+            NSLayoutConstraint.activate([
+                rp.topAnchor.constraint(equalTo: topAnchor),
+                rp.leadingAnchor.constraint(equalTo: leadingAnchor),
+                rp.trailingAnchor.constraint(equalTo: trailingAnchor),
+                rp.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+            let iso = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
+            let sess: [String: Any] = ["pct": 12, "resets_at": iso]
+            let wkAll: [String: Any] = ["pct": 34, "resets_at": iso]
+            let wkFab: [String: Any] = ["pct": 8, "resets_at": iso]
+            let official: [String: Any] = ["session": sess, "week_all": wkAll, "week_fable": wkFab, "week_fable_name": "Fable"]
+            let zhaoSp: [String: Any] = ["today_rounds": 43, "today_usd": 18.55, "week_usd": 80.35]
+            let yanSp: [String: Any] = ["today_rounds": 46, "today_usd": 1.76, "week_usd": 2.92]
+            let spend: [String: Any] = ["zhao": zhaoSp, "yan": yanSp]
+            let fake: [String: Any] = ["updated": ISO8601DateFormatter().string(from: Date()), "official": official,
+                                       "window_5h": 471705, "today": 509679, "week": 5876723, "spend": spend]
+            rp.renderUsage(fake)
         default:
             break
         }
