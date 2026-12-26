@@ -127,9 +127,10 @@ jobs:
             while [ $SECONDS -lt $end ]; do shot s$i; i=$((i + 1)); sleep 2; done
           elif [ "$LX_PREVIEW_FOCUS" = "sdk" ]; then
             # Sample data only (full-screen page covers the real chat). Steps: usage line on bubbles, model sheet with Route row,
-            # Route page, compact picker, drawer hero days, header toast.
+            # Route page, compact picker, drawer hero days, header toast, right panel (spend cards, at 88s).
+            # 1226: extend to 150s so the slow simulator shots still reach the right-panel step.
             sleep 5
-            end=$((SECONDS + 100)); i=0
+            end=$((SECONDS + 150)); i=0
             while [ $SECONDS -lt $end ]; do shot k$i; i=$((i + 1)); sleep 3; done
           elif [ "$LX_PREVIEW_FOCUS" = "pocket" ]; then
             # Sample pocket-money cards in the chat (no server; nothing is sent), then the transfer panel and the ledger page.
