@@ -3137,6 +3137,7 @@ final class RPanelView: UIView {
     }
 
     /// 1226 她的单(128351):右面板给两人各一张卡 —— 今天几轮对话 / 今天花了多少 / 本周花了多少
+    /// 128378/128381 她又加:周轮次 + 当前对话轮次(上次压缩以来) 和上下文占用,跟压缩对得上 → 两行三列
     private func buildSpendCard(_ key: String, _ title: String, _ foot: String) -> UIView {
         let cardV = card()
         let label = UILabel()
@@ -3145,47 +3146,58 @@ final class RPanelView: UIView {
         label.textColor = RPSpec.faint
         label.attributedText = NSAttributedString(string: title, attributes: [.kern: 0.125])
         spendTitles[key] = label
-        let statsRow = UIStackView()
-        statsRow.translatesAutoresizingMaskIntoConstraints = false
-        statsRow.axis = .horizontal
-        statsRow.spacing = 8
-        statsRow.distribution = .fillEqually
+        let rows = UIStackView()
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        rows.axis = .vertical
+        rows.spacing = 8
+        rows.distribution = .fillEqually
         var bs: [UILabel] = []
-        for cap in ["Rounds today", "Today", "This week"] {
-            let box = UIView()
-            box.translatesAutoresizingMaskIntoConstraints = false
-            box.backgroundColor = RPSpec.statBg
-            box.layer.cornerRadius = 11
-            let b = UILabel(); b.font = LXDrawerTint.font(14.5); b.textColor = RPSpec.text; b.text = "—"
-            let s = UILabel(); s.font = LXDrawerTint.font(10.5); s.textColor = RPSpec.fainter
-            s.text = cap
-            for l in [b, s] { l.translatesAutoresizingMaskIntoConstraints = false; l.textAlignment = .center; box.addSubview(l) }
-            NSLayoutConstraint.activate([
-                b.topAnchor.constraint(equalTo: box.topAnchor, constant: 8),
-                b.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
-                b.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4),
-                s.topAnchor.constraint(equalTo: b.bottomAnchor, constant: 2),
-                s.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
-                s.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4),
-                s.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -8),
-            ])
-            bs.append(b)
-            statsRow.addArrangedSubview(box)
+        let capRows = [["Rounds today", "Rounds this week", "Rounds since compact"], ["Today", "This week", "Context used"]]
+        for caps in capRows {
+            let statsRow = UIStackView()
+            statsRow.translatesAutoresizingMaskIntoConstraints = false
+            statsRow.axis = .horizontal
+            statsRow.spacing = 8
+            statsRow.distribution = .fillEqually
+            for cap in caps {
+                let box = UIView()
+                box.translatesAutoresizingMaskIntoConstraints = false
+                box.backgroundColor = RPSpec.statBg
+                box.layer.cornerRadius = 11
+                let b = UILabel(); b.font = LXDrawerTint.font(14.5); b.textColor = RPSpec.text; b.text = "—"
+                let s = UILabel(); s.font = LXDrawerTint.font(10.5); s.textColor = RPSpec.fainter
+                s.text = cap
+                s.adjustsFontSizeToFitWidth = true; s.minimumScaleFactor = 0.72
+                b.adjustsFontSizeToFitWidth = true; b.minimumScaleFactor = 0.8
+                for l in [b, s] { l.translatesAutoresizingMaskIntoConstraints = false; l.textAlignment = .center; box.addSubview(l) }
+                NSLayoutConstraint.activate([
+                    b.topAnchor.constraint(equalTo: box.topAnchor, constant: 8),
+                    b.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
+                    b.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4),
+                    s.topAnchor.constraint(equalTo: b.bottomAnchor, constant: 2),
+                    s.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
+                    s.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -4),
+                    s.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -8),
+                    box.heightAnchor.constraint(equalToConstant: 54),
+                ])
+                bs.append(b)
+                statsRow.addArrangedSubview(box)
+            }
+            rows.addArrangedSubview(statsRow)
         }
         let footL = UILabel()
         footL.translatesAutoresizingMaskIntoConstraints = false
         footL.font = LXDrawerTint.font(11)
         footL.textColor = RPSpec.fainter
         footL.text = foot
-        for v in [label, statsRow, footL] { cardV.addSubview(v) }
+        for v in [label, rows, footL] { cardV.addSubview(v) }
         NSLayoutConstraint.activate([
             label.topAnchor.constraint(equalTo: cardV.topAnchor, constant: 14),
             label.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
-            statsRow.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 11),
-            statsRow.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
-            statsRow.trailingAnchor.constraint(equalTo: cardV.trailingAnchor, constant: -15),
-            statsRow.heightAnchor.constraint(equalToConstant: 54),
-            footL.topAnchor.constraint(equalTo: statsRow.bottomAnchor, constant: 9),
+            rows.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 11),
+            rows.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
+            rows.trailingAnchor.constraint(equalTo: cardV.trailingAnchor, constant: -15),
+            footL.topAnchor.constraint(equalTo: rows.bottomAnchor, constant: 9),
             footL.leadingAnchor.constraint(equalTo: cardV.leadingAnchor, constant: 15),
             footL.bottomAnchor.constraint(equalTo: cardV.bottomAnchor, constant: -14),
         ])
@@ -3263,13 +3275,20 @@ final class RPanelView: UIView {
         spendTitles["yan"]?.attributedText = NSAttributedString(string: LXNick.yanSet ?? "Yan", attributes: [.kern: 0.125])
         if let sp = d["spend"] as? [String: Any] {
             for key in ["zhao", "yan"] {
-                guard let o = sp[key] as? [String: Any], let bs = spendVals[key], bs.count >= 3 else { continue }
+                guard let o = sp[key] as? [String: Any], let bs = spendVals[key], bs.count >= 6 else { continue }
                 let rounds = (o["today_rounds"] as? NSNumber)?.intValue ?? 0
+                let wr = (o["week_rounds"] as? NSNumber)?.intValue ?? 0
                 let tu = (o["today_usd"] as? NSNumber)?.doubleValue ?? 0
                 let wu = (o["week_usd"] as? NSNumber)?.doubleValue ?? 0
+                let cx = ((d["context"] as? [String: Any])?[key] as? [String: Any]) ?? [:]
+                let cr = (cx["rounds"] as? NSNumber)?.intValue ?? 0
+                let cp = (cx["pct"] as? NSNumber)?.intValue ?? 0
                 bs[0].text = "\(rounds)"
-                bs[1].text = String(format: "$%.2f", tu)
-                bs[2].text = String(format: "$%.2f", wu)
+                bs[1].text = "\(wr)"
+                bs[2].text = "\(cr)"
+                bs[3].text = String(format: "$%.2f", tu)
+                bs[4].text = String(format: "$%.2f", wu)
+                bs[5].text = "\(cp)%"
             }
         }
         if let up = d["updated"] as? String {
