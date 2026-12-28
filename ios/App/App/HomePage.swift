@@ -3141,7 +3141,7 @@ final class RPanelView: UIView {
     }
 
     /// 1226 她的单(128351/128378/128381):右面板两人各一张花费卡;128428 她改:六个小格太挤 →
-    /// 一行三组(日金额 / 周金额 / 上下文进度),每组下面一行小字角标显示对应轮次,无底框。
+    /// 一行三组(日金额 / 周金额 / 当前上下文已花金额),每组下面一行小字角标显示对应轮次,无底框。
     private func buildSpendCard(_ key: String, _ title: String) -> UIView {
         let cardV = card()
         let label = UILabel()
@@ -3273,10 +3273,11 @@ final class RPanelView: UIView {
                 let wu = (o["week_usd"] as? NSNumber)?.doubleValue ?? 0
                 let cx = ((d["context"] as? [String: Any])?[key] as? [String: Any]) ?? [:]
                 let cr = (cx["rounds"] as? NSNumber)?.intValue ?? 0
-                let cp = (cx["pct"] as? NSNumber)?.intValue ?? 0
+                // 1228 她 130625/130627：第三栏大字从上下文%改成「上次压缩到现在这段上下文已花掉的钱」(A 口径)
+                let cu = (cx["usd"] as? NSNumber)?.doubleValue ?? 0
                 bs[0].text = String(format: "$%.2f", tu)
                 bs[1].text = String(format: "$%.2f", wu)
-                bs[2].text = "\(cp)%"
+                bs[2].text = String(format: "$%.2f", cu)
                 cs[0].text = "Today · \(rounds) rounds"
                 cs[1].text = "This week · \(wr) rounds"
                 cs[2].text = "Context · \(cr) rounds"

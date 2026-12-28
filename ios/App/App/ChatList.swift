@@ -2040,8 +2040,8 @@ final class LXSdkPreview: UIView {
             let zhaoSp: [String: Any] = ["today_rounds": 58, "week_rounds": 162, "today_usd": 0.17, "week_usd": 0.51]
             let yanSp: [String: Any] = ["today_rounds": 46, "week_rounds": 89, "today_usd": 1.78, "week_usd": 2.95]
             let spend: [String: Any] = ["zhao": zhaoSp, "yan": yanSp]
-            let zhaoCx: [String: Any] = ["rounds": 3, "ctx": 146112, "limit": 500000, "pct": 29]
-            let yanCx: [String: Any] = ["rounds": 89, "ctx": 44449, "limit": 200000, "pct": 22]
+            let zhaoCx: [String: Any] = ["rounds": 3, "ctx": 146112, "limit": 500000, "pct": 29, "usd": 0.05]
+            let yanCx: [String: Any] = ["rounds": 89, "ctx": 44449, "limit": 200000, "pct": 22, "usd": 0.65]
             let context: [String: Any] = ["zhao": zhaoCx, "yan": yanCx]
             // 照真实 usage.json 的形:official 和 eleven 都是 JSON null(=NSNull),128449 的坑就在这
             let fake: [String: Any] = ["updated": ISO8601DateFormatter().string(from: Date()), "official": NSNull(),
