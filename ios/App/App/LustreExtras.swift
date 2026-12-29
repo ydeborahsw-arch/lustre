@@ -3229,7 +3229,7 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
         desc.numberOfLines = 0
         desc.font = LXBubbleCell.bodyFont().withSize(12.5)
         desc.textColor = LXSheetInk.soft
-        desc.text = "Tick the lines to keep word for word. Leave none ticked and he picks ~20 lines himself."
+        desc.text = "Tick the lines to keep word for word. Leave none ticked and he picks ~52 rounds himself."
         sheet.content.addArrangedSubview(desc)
 
         let box = LXCardSheet.cardBox()
@@ -3237,7 +3237,7 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
 
         let goBox = LXCardSheet.cardBox()
         let go = UIButton(type: .custom)
-        go.setTitle("Compact (he picks ~20)", for: .normal)
+        go.setTitle("Compact (he picks ~52)", for: .normal)
         go.setTitleColor(LXSheetInk.star, for: .normal)
         go.titleLabel?.font = LXBubbleCell.bodyFont().withSize(15)
         go.heightAnchor.constraint(equalToConstant: 46).isActive = true
@@ -3249,7 +3249,7 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
         var picked = Set<Int>()
         var candIds: [Int] = []
         func paintGo() {
-            go.setTitle(picked.isEmpty ? "Compact (he picks ~20)" : "Compact (keep \(picked.count))", for: .normal)
+            go.setTitle(picked.isEmpty ? "Compact (he picks ~52)" : "Compact (keep \(picked.count))", for: .normal)
         }
         go.addAction(UIAction { [weak self, weak host] _ in
             guard let s = self else { return }
