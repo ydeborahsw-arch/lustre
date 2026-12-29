@@ -79,6 +79,89 @@ enum LXSheetInk {
     static var tint: UIColor { m == "day" ? hex(0xFFFFFF, 0.62) : m == "half" ? hex(0x191917, 0.62) : UIColor(red: 0.043, green: 0.043, blue: 0.047, alpha: 0.62) }
 }
 
+final class LXCompactPickCell: UITableViewCell {
+    let chk = UIImageView()
+    let top = UILabel()
+    let body = UILabel()
+    let sep = UIView()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
+        selectionStyle = .none
+        chk.translatesAutoresizingMaskIntoConstraints = false
+        chk.setContentHuggingPriority(.required, for: .horizontal)
+        chk.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let col = UIStackView()
+        col.axis = .vertical
+        col.spacing = 2
+        col.translatesAutoresizingMaskIntoConstraints = false
+        top.font = LXBubbleCell.bodyFont().withSize(12.5)
+        top.textColor = LXSheetInk.soft
+        body.font = LXBubbleCell.bodyFont().withSize(14)
+        body.textColor = LXSheetInk.text
+        body.numberOfLines = 2
+        body.lineBreakMode = .byTruncatingTail
+        col.addArrangedSubview(top)
+        col.addArrangedSubview(body)
+        contentView.addSubview(chk)
+        contentView.addSubview(col)
+        sep.translatesAutoresizingMaskIntoConstraints = false
+        sep.backgroundColor = LXSheetInk.chip
+        contentView.addSubview(sep)
+        NSLayoutConstraint.activate([
+            chk.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            chk.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+            chk.widthAnchor.constraint(equalToConstant: 18),
+            chk.heightAnchor.constraint(equalToConstant: 18),
+            col.leadingAnchor.constraint(equalTo: chk.trailingAnchor, constant: 10),
+            col.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            col.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
+            col.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -8),
+            sep.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            sep.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            sep.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            sep.heightAnchor.constraint(equalToConstant: 1),
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+final class LXCompactPickList: NSObject, UITableViewDataSource, UITableViewDelegate {
+    struct Item { let id: Int; let head: String; let body: String }
+    let items: [Item]
+    let rowH: CGFloat = 76
+    var picked: Set<Int> = []
+    var onChange: (() -> Void)?
+    private let chkCfg = UIImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+
+    init(items: [Item]) { self.items = items; super.init() }
+
+    func tableView(_ tv: UITableView, numberOfRowsInSection section: Int) -> Int { items.count }
+
+    func tableView(_ tv: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tv.dequeueReusableCell(withIdentifier: "LXCompactPickCell", for: indexPath) as! LXCompactPickCell
+        let it = items[indexPath.row]
+        let on = picked.contains(it.id)
+        cell.chk.image = UIImage(systemName: on ? "checkmark.circle.fill" : "circle", withConfiguration: chkCfg)
+        cell.chk.tintColor = on ? LXSheetInk.star : LXSheetInk.icon
+        cell.top.text = it.head
+        cell.body.text = it.body
+        cell.sep.isHidden = indexPath.row == items.count - 1
+        return cell
+    }
+
+    func tableView(_ tv: UITableView, didSelectRowAt indexPath: IndexPath) {
+        let id = items[indexPath.row].id
+        if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
+        tv.reloadRows(at: [indexPath], with: .none)
+        onChange?()
+    }
+
+    func tableView(_ tv: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat { rowH }
+}
+
 final class LXCardSheet: UIView {
     static func anthro(_ size: CGFloat, semibold: Bool = false) -> UIFont {
         let base = LXBubbleCell.bodyFont().withSize(size)
@@ -2729,6 +2812,7 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
     }
 
     private weak var sheetRef: LXCardSheet?
+    private var compactPickRef: LXCompactPickList?
     private weak var originalCheckRef: UIImageView?
     // 模型卡 Context 行:数字 + 进度条宽度约束,外加它是哪条线的(用量按会话分开回来)
     private weak var ctxValueRef: UILabel?
@@ -3140,7 +3224,7 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
     func showCompactSelect(host hostOverride: UIView? = nil) {
         guard sheetRef == nil, let host = hostOverride ?? card?.superview ?? ChatListPlugin.live?.bridge?.viewController?.view else { return }
         tv?.resignFirstResponder()
-        let sheet = LXCardSheet(host: host, title: "Compact")
+        let sheet = LXCardSheet(host: host, title: "Compact", onDismiss: { [weak self] in self?.compactPickRef = nil })
         let desc = UILabel()
         desc.numberOfLines = 0
         desc.font = LXBubbleCell.bodyFont().withSize(12.5)
@@ -3148,28 +3232,7 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
         desc.text = "Tick the lines to keep word for word. Leave none ticked and he picks ~20 lines himself."
         sheet.content.addArrangedSubview(desc)
 
-        let scroll = UIScrollView()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.showsVerticalScrollIndicator = true
-        let list = UIStackView()
-        list.translatesAutoresizingMaskIntoConstraints = false
-        list.axis = .vertical
-        scroll.addSubview(list)
-        // 1225 预览抓到:UIScrollView 在 stack 里没有高度 → 候选行整块被压成 0 高看不见。
-        // 贴合内容高度(999,让位给下面的 320 上限):内容少时不多留白,多时可滚。
-        let fitH = scroll.heightAnchor.constraint(equalTo: list.heightAnchor)
-        fitH.priority = UILayoutPriority(999)
-        NSLayoutConstraint.activate([
-            fitH,
-            scroll.heightAnchor.constraint(lessThanOrEqualToConstant: 320),
-            list.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
-            list.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
-            list.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
-            list.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
-            list.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
-        ])
         let box = LXCardSheet.cardBox()
-        box.addArrangedSubview(scroll)
         sheet.content.addArrangedSubview(box)
 
         let goBox = LXCardSheet.cardBox()
@@ -3209,12 +3272,12 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
         loading.textColor = LXSheetInk.soft
         loading.textAlignment = .center
         loading.heightAnchor.constraint(equalToConstant: 60).isActive = true
-        list.addArrangedSubview(loading)
+        box.addArrangedSubview(loading)
 
         self.sheetRef = sheet
 
-        NativeInputPlugin.fetchCompactCandidates { [weak self, weak sheet] rows in
-            guard let s = self, let sh = sheet, s.sheetRef === sh else { return }
+        NativeInputPlugin.fetchCompactCandidates { [weak self, weak sheet, weak box] rows in
+            guard let s = self, let sh = sheet, s.sheetRef === sh, let bx = box else { return }
             loading.removeFromSuperview()
             if rows.isEmpty {
                 let e = UILabel()
@@ -3223,67 +3286,41 @@ public class NativeInputPlugin: CAPPlugin, CAPBridgedPlugin, UITextViewDelegate 
                 e.textColor = LXSheetInk.soft
                 e.textAlignment = .center
                 e.heightAnchor.constraint(equalToConstant: 60).isActive = true
-                list.addArrangedSubview(e)
+                bx.addArrangedSubview(e)
                 return
             }
-            let chkCfg = UIImage.SymbolConfiguration(pointSize: 15, weight: .regular)
-            for (i, r) in rows.enumerated() {
+            // 1229: list scrolls in a reused table view instead of building every row view up front (2500+ rows froze the app).
+            var items: [LXCompactPickList.Item] = []
+            for r in rows {
                 guard let id = r["id"] as? NSNumber, let txt = r["text"] as? String else { continue }
                 let mid = id.intValue
                 candIds.append(mid)
                 let who = ((r["from"] as? String) ?? "ai") == "human" ? "Her" : LXNick.yan
                 let ts = (r["ts"] as? String).flatMap { LXChatData.parseTs($0) }.map { LXChatData.timeFmt.string(from: $0) } ?? ""
-                let row = UIButton(type: .custom)
-                // 1226 真机抓到:候选 425 条时 scroll 高度被 320 封顶,list 高度=scroll 高度 → 每行被压扁、字变一条线。
-                // 把行和行里的字设成不许纵向压缩:list 就按内容长高,fitH(999) 自动让路,scroll 在 320 里滚。
-                row.setContentCompressionResistancePriority(.required, for: .vertical)
-                let h = UIStackView()
-                h.translatesAutoresizingMaskIntoConstraints = false
-                h.axis = .horizontal
-                h.alignment = .top
-                h.spacing = 10
-                h.isUserInteractionEnabled = false
-                let chk = UIImageView(image: UIImage(systemName: "circle", withConfiguration: chkCfg))
-                chk.tintColor = LXSheetInk.icon
-                chk.setContentHuggingPriority(.required, for: .horizontal)
-                let col = UIStackView()
-                col.axis = .vertical
-                col.spacing = 2
-                let top = UILabel()
-                top.text = ts.isEmpty ? who : who + " · " + ts
-                top.font = LXBubbleCell.bodyFont().withSize(12.5)
-                top.textColor = LXSheetInk.soft
-                top.setContentCompressionResistancePriority(.required, for: .vertical)
-                let body = UILabel()
                 let flat = txt.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
                 let clip = String(flat.prefix(120))
-                body.text = clip.count < flat.count ? clip + "…" : clip
-                body.numberOfLines = 2
-                body.setContentCompressionResistancePriority(.required, for: .vertical)
-                body.lineBreakMode = .byTruncatingTail
-                body.font = LXBubbleCell.bodyFont().withSize(14)
-                body.textColor = LXSheetInk.text
-                col.addArrangedSubview(top)
-                col.addArrangedSubview(body)
-                h.addArrangedSubview(chk)
-                h.addArrangedSubview(col)
-                row.addSubview(h)
-                NSLayoutConstraint.activate([
-                    h.topAnchor.constraint(equalTo: row.topAnchor, constant: 10),
-                    h.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -10),
-                    h.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
-                    h.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
-                ])
-                row.addAction(UIAction { _ in
-                    let on: Bool
-                    if picked.contains(mid) { picked.remove(mid); on = false } else { picked.insert(mid); on = true }
-                    chk.image = UIImage(systemName: on ? "checkmark.circle.fill" : "circle", withConfiguration: chkCfg)
-                    chk.tintColor = on ? LXSheetInk.star : LXSheetInk.icon
-                    paintGo()
-                }, for: .touchUpInside)
-                list.addArrangedSubview(row)
-                if i < rows.count - 1 { list.addArrangedSubview(LXCardSheet.sep()) }
+                items.append(.init(id: mid, head: ts.isEmpty ? who : who + " · " + ts,
+                                   body: clip.count < flat.count ? clip + "…" : clip))
             }
+            let listView = LXCompactPickList(items: items)
+            listView.onChange = { [weak listView] in
+                picked = listView?.picked ?? []
+                paintGo()
+            }
+            s.compactPickRef = listView
+            let tv = UITableView()
+            tv.translatesAutoresizingMaskIntoConstraints = false
+            tv.backgroundColor = .clear
+            tv.separatorStyle = .none
+            tv.rowHeight = listView.rowH
+            tv.estimatedRowHeight = listView.rowH
+            tv.showsVerticalScrollIndicator = true
+            tv.alwaysBounceVertical = true
+            tv.dataSource = listView
+            tv.delegate = listView
+            tv.register(LXCompactPickCell.self, forCellReuseIdentifier: "LXCompactPickCell")
+            tv.heightAnchor.constraint(equalToConstant: min(320, CGFloat(items.count) * listView.rowH)).isActive = true
+            bx.addArrangedSubview(tv)
             go.isEnabled = true
             go.alpha = 1
             paintGo()
